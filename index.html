@@ -29,8 +29,10 @@
   <div class="container">
     <h1>Live Shared Board</h1>
     <div class="input-area">
-      <input type="text" id="msgInput" placeholder="Type something for everyone to see..." onkeypress="if(event.key==='Enter') sendMessage()">
-      <button id="sendBtn" onclick="sendMessage()" disabled>Post</button>
+      <!-- Removed inline onkeypress, handled in JS now -->
+      <input type="text" id="msgInput" placeholder="Type something for everyone to see...">
+      <!-- Removed inline onclick, handled in JS now -->
+      <button id="sendBtn" disabled>Post</button>
     </div>
     <div id="messages">
       <div class="loading">Connecting to live board...</div>
@@ -38,139 +40,153 @@
   </div>
 
   <script>
-    // 1. Initialize Supabase
-    const SUPABASE_URL = "https://cziwnycosdxeuacslcza.supabase.co";
-    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6aXdueWNvc2R4ZXVhY3NsY3phIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjY3MTkxMDAsImV4cCI6MjA4MjI5NTEwMH0.7OvfatHP7RAp6JS1F5hMlwfdSDgpN7EXsY2SVMoFSoY";
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    let currentUserId = null;
-
-    // 2. Authenticate Anonymously (gives the user a hidden, unique ID)
-    async function init() {
-      const { data, error } = await supabase.auth.signInAnonymously();
-      if (error) {
-        console.error("Auth error:", error);
-        document.getElementById('messages').innerHTML = '<div class="loading">Error connecting. Please refresh.</div>';
-        return;
-      }
-      currentUserId = data.user.id;
-      document.getElementById('sendBtn').disabled = false;
-      loadMessages();
-      setupRealtime();
-    }
-
-    // 3. Load existing messages
-    async function loadMessages() {
-      const { data, error } = await supabase
-        .from('messages')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error("Error loading messages:", error);
-        return;
-      }
-
-      const container = document.getElementById('messages');
-      container.innerHTML = ''; // Clear loading text
-      data.forEach(msg => renderMessage(msg, true));
-    }
-
-    // 4. Render a single message to the DOM
-    function renderMessage(msg, prepend = false) {
-      const container = document.getElementById('messages');
-      const div = document.createElement('div');
-      div.className = 'message';
-      div.id = `msg-${msg.id}`;
-
-      // Only show the Withdraw button if this user created the message
-      const isOwner = msg.user_id === currentUserId;
-      const withdrawBtn = isOwner 
-        ? `<button class="withdraw-btn" onclick="withdrawMessage('${msg.id}')">Withdraw</button>` 
-        : '';
-
-      const date = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-      div.innerHTML = `
-        <div>
-          <div class="message-content">${escapeHtml(msg.text)}</div>
-          <div class="message-meta">${date}</div>
-        </div>
-        ${withdrawBtn}
-      `;
-
-      if (prepend) {
-        container.prepend(div);
-      } else {
-        container.appendChild(div);
-      }
-    }
-
-    // 5. Send a new message
-    async function sendMessage() {
-      const input = document.getElementById('msgInput');
-      const text = input.value.trim();
-      if (!text || !currentUserId) return;
-
-      // Disable button briefly to prevent double-posts
-      const btn = document.getElementById('sendBtn');
-      btn.disabled = true;
-
-      const { error } = await supabase
-        .from('messages')
-        .insert({ text: text, user_id: currentUserId });
-
-      if (error) {
-        console.error("Error posting:", error);
-        alert("Failed to post message.");
-      } else {
-        input.value = ''; // Clear input on success
-      }
+    // Wait for the HTML to fully load before running any code
+    document.addEventListener('DOMContentLoaded', () => {
       
-      btn.disabled = false;
-      input.focus();
-    }
+      const SUPABASE_URL = "https://cziwnycosdxeuacslcza.supabase.co";
+      const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN6aXdueWNvc2R4ZXVhY3NsY3phIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjY3MTkxMDAsImV4cCI6MjA4MjI5NTEwMH0.7OvfatHP7RAp6JS1F5hMlwfdSDgpN7EXsY2SVMoFSoY";
+      
+      // Renamed to supabaseClient to prevent any global variable collisions
+      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    // 6. Withdraw (Delete) a message
-    async function withdrawMessage(id) {
-      if (!confirm("Are you sure you want to withdraw this message?")) return;
+      let currentUserId = null;
+      
+      // Grab HTML elements
+      const msgInput = document.getElementById('msgInput');
+      const sendBtn = document.getElementById('sendBtn');
+      const messagesContainer = document.getElementById('messages');
 
-      const { error } = await supabase
-        .from('messages')
-        .delete()
-        .eq('id', id);
+      // Attach event listeners directly (no inline HTML attributes needed)
+      msgInput.addEventListener('keypress', (event) => {
+        if (event.key === 'Enter') {
+          sendMessage();
+        }
+      });
 
-      if (error) {
-        console.error("Error withdrawing:", error);
-        alert("Failed to withdraw message. You can only withdraw your own messages.");
+      sendBtn.addEventListener('click', sendMessage);
+
+      // 1. Authenticate Anonymously
+      async function init() {
+        const { data, error } = await supabaseClient.auth.signInAnonymously();
+        if (error) {
+          console.error("Auth error:", error);
+          messagesContainer.innerHTML = '<div class="loading">Error connecting. Please refresh.</div>';
+          return;
+        }
+        currentUserId = data.user.id;
+        sendBtn.disabled = false;
+        loadMessages();
+        setupRealtime();
       }
-      // Note: We don't need to manually remove it from the DOM here. 
-      // The real-time subscription (Step 7) will handle it for everyone instantly.
-    }
 
-    // 7. Setup Real-time Listener
-    function setupRealtime() {
-      supabase
-        .channel('public:messages')
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
-          renderMessage(payload.new, true);
-        })
-        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, payload => {
-          const el = document.getElementById(`msg-${payload.old.id}`);
-          if (el) el.remove();
-        })
-        .subscribe();
-    }
+      // 2. Load existing messages
+      async function loadMessages() {
+        const { data, error } = await supabaseClient
+          .from('messages')
+          .select('*')
+          .order('created_at', { ascending: false });
 
-    // Utility: Prevent XSS attacks
-    function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
-    }
+        if (error) {
+          console.error("Error loading messages:", error);
+          return;
+        }
 
-    // Start the app
-    init();
+        messagesContainer.innerHTML = ''; // Clear loading text
+        data.forEach(msg => renderMessage(msg, true));
+      }
+
+      // 3. Render a single message to the DOM
+      function renderMessage(msg, prepend = false) {
+        const div = document.createElement('div');
+        div.className = 'message';
+        div.id = `msg-${msg.id}`;
+
+        const isOwner = msg.user_id === currentUserId;
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.innerHTML = `
+          <div class="message-content">${escapeHtml(msg.text)}</div>
+          <div class="message-meta">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+        `;
+        div.appendChild(contentDiv);
+
+        // Dynamically create the withdraw button and attach the event listener
+        if (isOwner) {
+          const withdrawBtn = document.createElement('button');
+          withdrawBtn.className = 'withdraw-btn';
+          withdrawBtn.textContent = 'Withdraw';
+          withdrawBtn.addEventListener('click', () => withdrawMessage(msg.id));
+          div.appendChild(withdrawBtn);
+        }
+
+        if (prepend) {
+          messagesContainer.prepend(div);
+        } else {
+          messagesContainer.appendChild(div);
+        }
+      }
+
+      // 4. Send a new message
+      async function sendMessage() {
+        const text = msgInput.value.trim();
+        if (!text || !currentUserId) return;
+
+        sendBtn.disabled = true;
+
+        const { error } = await supabaseClient
+          .from('messages')
+          .insert({ text: text, user_id: currentUserId });
+
+        if (error) {
+          console.error("Error posting:", error);
+          alert("Failed to post message.");
+        } else {
+          msgInput.value = ''; // Clear input on success
+        }
+        
+        sendBtn.disabled = false;
+        msgInput.focus();
+      }
+
+      // 5. Withdraw (Delete) a message
+      async function withdrawMessage(id) {
+        if (!confirm("Are you sure you want to withdraw this message?")) return;
+
+        const { error } = await supabaseClient
+          .from('messages')
+          .delete()
+          .eq('id', id);
+
+        if (error) {
+          console.error("Error withdrawing:", error);
+          alert("Failed to withdraw message. You can only withdraw your own messages.");
+        }
+      }
+
+      // 6. Setup Real-time Listener
+      function setupRealtime() {
+        supabaseClient
+          .channel('public:messages')
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+            renderMessage(payload.new, true);
+          })
+          .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, payload => {
+            const el = document.getElementById(`msg-${payload.old.id}`);
+            if (el) el.remove();
+          })
+          .subscribe();
+      }
+
+      // Utility: Prevent XSS attacks
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      // Start the app
+      init();
+    });
   </script>
 </body>
 </html>
