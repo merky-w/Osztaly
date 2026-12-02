@@ -6,20 +6,85 @@
   <title>Live Shared Board</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f4f4f9; display: flex; justify-content: center; padding: 20px; margin: 0; }
-    .container { max-width: 600px; width: 100%; background: white; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+      background: #f4f4f9; 
+      display: flex; 
+      justify-content: center; 
+      padding: 20px; 
+      margin: 0; 
+    }
+    .container { 
+      max-width: 600px; 
+      width: 100%; 
+      background: white; 
+      padding: 24px; 
+      border-radius: 12px; 
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08); 
+    }
     h1 { text-align: center; color: #333; margin-top: 0; }
-    .input-area { display: flex; gap: 10px; margin-bottom: 24px; }
-    input { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; outline: none; transition: border 0.2s; }
+    
+    .input-area { 
+      display: flex; 
+      gap: 10px; 
+      margin-bottom: 24px; 
+      width: 100%; /* Ensures the area takes full width */
+    }
+    
+    input { 
+      flex: 1; 
+      width: 100%; 
+      min-width: 0; /* PREVENTS THE INPUT FROM GETTING SQUISHED */
+      padding: 12px; 
+      border: 1px solid #ddd; 
+      border-radius: 8px; 
+      font-size: 16px; 
+      outline: none; 
+      box-sizing: border-box; /* Ensures padding doesn't break the width */
+      transition: border 0.2s; 
+    }
     input:focus { border-color: #007bff; }
-    button { padding: 12px 20px; background: #007bff; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: 600; transition: background 0.2s; }
+    
+    button { 
+      padding: 12px 20px; 
+      background: #007bff; 
+      color: white; 
+      border: none; 
+      border-radius: 8px; 
+      cursor: pointer; 
+      font-size: 16px; 
+      font-weight: 600; 
+      transition: background 0.2s; 
+      white-space: nowrap; /* Prevents button text from wrapping */
+    }
     button:hover { background: #0056b3; }
     button:disabled { background: #ccc; cursor: not-allowed; }
+    
     #messages { display: flex; flex-direction: column; gap: 12px; }
-    .message { background: #f8f9fa; padding: 14px; border-radius: 8px; display: flex; justify-content: space-between; align-items: flex-start; border-left: 4px solid #007bff; }
-    .message-content { flex: 1; word-break: break-word; color: #333; }
+    .message { 
+      background: #f8f9fa; 
+      padding: 14px; 
+      border-radius: 8px; 
+      display: flex; 
+      justify-content: space-between; 
+      align-items: flex-start; 
+      border-left: 4px solid #007bff; 
+    }
+    .message-content { 
+      flex: 1; 
+      word-break: break-word; 
+      color: #333; 
+      width: 100%; /* Ensures text can wrap properly */
+    }
     .message-meta { font-size: 12px; color: #888; margin-top: 6px; }
-    .withdraw-btn { background: #dc3545; padding: 6px 12px; font-size: 13px; border-radius: 6px; margin-left: 12px; white-space: nowrap; }
+    .withdraw-btn { 
+      background: #dc3545; 
+      padding: 6px 12px; 
+      font-size: 13px; 
+      border-radius: 6px; 
+      margin-left: 12px; 
+      white-space: nowrap; 
+    }
     .withdraw-btn:hover { background: #a71d2a; }
     .loading { text-align: center; color: #666; padding: 20px; }
   </style>
@@ -102,6 +167,7 @@
         const isOwner = codes[msg.id] !== undefined;
 
         const contentDiv = document.createElement('div');
+        contentDiv.style.width = "100%";
         contentDiv.innerHTML = `
           <div class="message-content">${escapeHtml(msg.text)}</div>
           <div class="message-meta">${new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
@@ -128,7 +194,6 @@
         const text = msgInput.value.trim();
         if (!text) return;
 
-        // Show loading state
         sendBtn.disabled = true;
         sendBtn.textContent = "Sending...";
 
@@ -150,7 +215,6 @@
           sendBtn.disabled = false;
           sendBtn.textContent = "Post";
         } else {
-          // SUCCESS: Automatically refresh the page so the new message appears!
           window.location.reload();
         }
       }
@@ -167,7 +231,7 @@
           return;
         }
 
-        sendBtn.disabled = true; // Prevent other actions while deleting
+        sendBtn.disabled = true;
 
         const { data, error } = await supabaseClient.rpc('withdraw_message', { 
           msg_id: id, 
@@ -179,7 +243,6 @@
           alert("Failed to withdraw. The message may have already been deleted.");
           sendBtn.disabled = false;
         } else {
-          // Success! Refresh the page to show it's gone.
           window.location.reload();
         }
       }
