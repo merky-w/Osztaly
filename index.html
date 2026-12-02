@@ -47,12 +47,10 @@
       const sendBtn = document.getElementById('sendBtn');
       const messagesContainer = document.getElementById('messages');
 
-      // Helper: Generate a random 6-character secret code
       function generateCode() {
         return Math.random().toString(36).substring(2, 8).toUpperCase();
       }
 
-      // Helper: Get stored codes from browser memory
       function getStoredCodes() {
         try {
           return JSON.parse(localStorage.getItem('withdrawCodes') || '{}');
@@ -61,7 +59,6 @@
         }
       }
 
-      // Helper: Save a new code to browser memory
       function saveCode(msgId, code) {
         const codes = getStoredCodes();
         codes[msgId] = code;
@@ -76,7 +73,6 @@
 
       // 1. Load existing messages
       async function loadMessages() {
-        // Note: We explicitly select ONLY id, text, and created_at to keep withdraw_codes private
         const { data, error } = await supabaseClient
           .from('messages')
           .select('id, text, created_at')
@@ -89,7 +85,11 @@
         }
 
         messagesContainer.innerHTML = ''; 
-        data.forEach(msg => renderMessage(msg, true));
+        if (data.length === 0) {
+          messagesContainer.innerHTML = '<div class="loading">No messages yet. Be the first to post!</div>';
+        } else {
+          data.forEach(msg => renderMessage(msg, false));
+        }
       }
 
       // 2. Render a single message
@@ -123,18 +123,17 @@
         }
       }
 
-      // 3. Send a new message
+      // 3. Send a new message AND REFRESH
       async function sendMessage() {
         const text = msgInput.value.trim();
         if (!text) return;
 
+        // Show loading state
         sendBtn.disabled = true;
+        sendBtn.textContent = "Sending...";
 
-        // Generate a unique ID and a secret withdrawal code
         const msgId = crypto.randomUUID();
         const code = generateCode();
-
-        // Save the code locally so this browser can withdraw it later
         saveCode(msgId, code);
 
         const { error } = await supabaseClient
@@ -148,15 +147,15 @@
         if (error) {
           console.error("Error posting:", error);
           alert("Failed to post message.");
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Post";
         } else {
-          msgInput.value = '';
+          // SUCCESS: Automatically refresh the page so the new message appears!
+          window.location.reload();
         }
-        
-        sendBtn.disabled = false;
-        msgInput.focus();
       }
 
-      // 4. Withdraw (Delete) a message using the secure RPC function
+      // 4. Withdraw (Delete) a message
       async function withdrawMessage(id) {
         if (!confirm("Are you sure you want to withdraw this message?")) return;
 
@@ -168,7 +167,8 @@
           return;
         }
 
-        // Call the secure database function
+        sendBtn.disabled = true; // Prevent other actions while deleting
+
         const { data, error } = await supabaseClient.rpc('withdraw_message', { 
           msg_id: id, 
           code: code 
@@ -177,23 +177,11 @@
         if (error || !data) {
           console.error("Error withdrawing:", error);
           alert("Failed to withdraw. The message may have already been deleted.");
+          sendBtn.disabled = false;
+        } else {
+          // Success! Refresh the page to show it's gone.
+          window.location.reload();
         }
-        // If successful, the Realtime listener (Step 5) will automatically remove it from the screen!
-      }
-
-      // 5. Setup Real-time Listener
-      function setupRealtime() {
-        supabaseClient
-          .channel('public:messages')
-          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
-            // Only render if it has the safe columns (realtime might send the whole row)
-            renderMessage(payload.new, true);
-          })
-          .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, payload => {
-            const el = document.getElementById(`msg-${payload.old.id}`);
-            if (el) el.remove();
-          })
-          .subscribe();
       }
 
       // Utility: Prevent XSS attacks
@@ -205,7 +193,6 @@
 
       // Start the app
       loadMessages();
-      setupRealtime();
     });
   </script>
 </body>
